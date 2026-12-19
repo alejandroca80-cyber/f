@@ -223,21 +223,20 @@ function pantallaEspera() {
   document.getElementById('avisos').onclick = ponerAvisos;
 }
 
-/* Avisos en el calendario del móvil: entrada 07:55 y salida 16:55, de lunes a viernes */
-const AVISO_ENTRADA = '0755', AVISO_SALIDA = '1655';
+/* Avisos en el calendario del móvil: entrada 08:00 (L-V), salida 17:00 (L-J) y 14:00 los viernes */
+const AVISO_ENTRADA = '0800', AVISO_SALIDA = '1700', AVISO_SALIDA_VIERNES = '1400';
 function ponerAvisos() {
   if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) { location.href = 'recordatorios.ics'; return; }
-  const d = new Date(); d.setDate(d.getDate() + 1);
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
-  const f = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const prox = dias => { const d = new Date(); d.setDate(d.getDate() + 1); while (dias.indexOf(d.getDay()) < 0) d.setDate(d.getDate() + 1); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
   const fin = h => { let H = +h.slice(0, 2), M = +h.slice(2) + 5; if (M >= 60) { M -= 60; H++; } return String(H).padStart(2, '0') + String(M).padStart(2, '0'); };
-  const g = (txt, h) => 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(txt) +
-    '&dates=' + f + 'T' + h + '00/' + f + 'T' + fin(h) + '00&ctz=Europe/Madrid&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR') +
-    '&details=' + encodeURIComponent('Acerca el móvil al disco de la máquina para fichar.');
+  const g = (txt, h, byday, dias) => { const f = prox(dias); return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(txt) +
+    '&dates=' + f + 'T' + h + '00/' + f + 'T' + fin(h) + '00&ctz=Europe/Madrid&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;BYDAY=' + byday) +
+    '&details=' + encodeURIComponent('Acerca el móvil al disco de la máquina para fichar.'); };
   const hh = h => h.slice(0, 2) + ':' + h.slice(2);
-  $app.innerHTML = '<div class="card"><h2>⏰ Avisos para fichar</h2><p style="font-size:.6rem">Toca cada botón y luego pulsa <b>Guardar</b> en el calendario. Te avisará de lunes a viernes.</p>' +
-    '<a href="' + g('⏰ Fichar ENTRADA', AVISO_ENTRADA) + '" target="_blank"><button>Aviso de ENTRADA (' + hh(AVISO_ENTRADA) + ')</button></a>' +
-    '<a href="' + g('⏰ Fichar SALIDA', AVISO_SALIDA) + '" target="_blank"><button>Aviso de SALIDA (' + hh(AVISO_SALIDA) + ')</button></a>' +
+  $app.innerHTML = '<div class="card"><h2>⏰ Avisos para fichar</h2><p style="font-size:.6rem">Toca cada botón y luego pulsa <b>Guardar</b> en el calendario. Son 3 avisos.</p>' +
+    '<a href="' + g('⏰ Fichar ENTRADA', AVISO_ENTRADA, 'MO,TU,WE,TH,FR', [1, 2, 3, 4, 5]) + '" target="_blank"><button>Aviso ENTRADA · lunes a viernes ' + hh(AVISO_ENTRADA) + '</button></a>' +
+    '<a href="' + g('⏰ Fichar SALIDA', AVISO_SALIDA, 'MO,TU,WE,TH', [1, 2, 3, 4]) + '" target="_blank"><button>Aviso SALIDA · lunes a jueves ' + hh(AVISO_SALIDA) + '</button></a>' +
+    '<a href="' + g('⏰ Fichar SALIDA', AVISO_SALIDA_VIERNES, 'FR', [5]) + '" target="_blank"><button>Aviso SALIDA · viernes ' + hh(AVISO_SALIDA_VIERNES) + '</button></a>' +
     '<p class="muted" style="font-size:.5rem">Si no usas Google Calendar: <a href="recordatorios.ics">descargar los dos avisos</a> y abrir el archivo con tu calendario.</p>' +
     '<button class="sec" id="volver">Volver</button></div>';
   document.getElementById('volver').onclick = arrancar;
