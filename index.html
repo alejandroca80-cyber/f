@@ -83,10 +83,79 @@ function leerEtiqueta(raw) {
   return m ? m[1] + 'x' + m[2] : null;
 }
 
-async function api(datos) {
-  const r = await fetch(API, { method: 'POST', body: JSON.stringify(datos) });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+async function api(datos, ms) {
+  const ctl = new AbortController();
+  const tmp = setTimeout(() => ctl.abort(), ms || 20000);
+  try {
+    const r = await fetch(API, { method: 'POST', body: JSON.stringify(datos), signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(tmp); }
+}
+
+/* ---------- Fichajes guardados sin cobertura ---------- */
+function leerPend() { try { return JSON.parse(localStorage.getItem('fichajes_pendientes')) || []; } catch (e) { return []; } }
+function guardarPend(l) { try { localStorage.setItem('fichajes_pendientes', JSON.stringify(l)); } catch (e) {} }
+function hoyLocal() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function apuntarUltimo(tipo) { try { localStorage.setItem('fichajes_ultimo', JSON.stringify({ tipo, dia: hoyLocal() })); } catch (e) {} }
+function sugeridoLocal() {
+  try {
+    const u = JSON.parse(localStorage.getItem('fichajes_ultimo'));
+    if (!u || u.dia !== hoyLocal()) return 'ENTRADA';
+    return { ENTRADA: 'SALIDA', PAUSA: 'VUELTA', VUELTA: 'SALIDA', SALIDA: 'ENTRADA' }[u.tipo] || 'ENTRADA';
+  } catch (e) { return 'ENTRADA'; }
+}
+function horaCorta(ms) { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+let enviando = false;
+async function enviarPendientes() {
+  if (enviando) return;
+  let l = leerPend();
+  if (!l.length) return;
+  enviando = true;
+  let enviados = 0;
+  try {
+    while (l.length) {
+      let r;
+      try { r = await api(Object.assign({ accion: 'diferido' }, l[0]), 25000); } catch (e) { break; }
+      if (r.ok || r.final) { l.shift(); guardarPend(l); if (r.ok) enviados++; } else break;
+    }
+  } finally { enviando = false; }
+  if (enviados) aviso('✔ Enviados ' + enviados + ' fichaje' + (enviados > 1 ? 's' : '') + ' hechos sin cobertura');
+  const p = document.getElementById('pend'); if (p) pintarPend(p);
+}
+function pintarPend(el) {
+  const n = leerPend().length;
+  el.innerHTML = n ? '<div class="card" style="background:#fff4e0;border:2px solid #e85d0c"><b>' + n + ' fichaje' + (n > 1 ? 's' : '') +
+    ' guardado' + (n > 1 ? 's' : '') + ' en el móvil.</b><br><span class="muted">Se enviará' + (n > 1 ? 'n' : '') + ' cuando haya cobertura.</span></div>' : '';
+}
+function aviso(txt) {
+  const d = document.createElement('div');
+  d.textContent = txt;
+  d.style.cssText = 'position:fixed;left:4%;right:4%;bottom:4%;background:#1f8a4c;color:#fff;padding:.5rem;border-radius:.4rem;font-size:.7rem;text-align:center;z-index:99';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 6000);
+}
+window.addEventListener('online', enviarPendientes);
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+
+function pantallaSinCobertura(horaLectura, maquina) {
+  clearInterval(cuenta);
+  const sug = sugeridoLocal();
+  $app.innerHTML = '<div class="card" style="background:#fff4e0;border:2px solid #e85d0c"><h2>Sin cobertura</h2>' +
+    '<p class="muted">Ficha igual: se guarda en el móvil y se envía cuando vuelva la cobertura.</p>' +
+    (maquina ? '<div class="muted">Máquina</div><div class="maq">' + esc(maquina) + '</div>' : '') +
+    '<div class="muted">👷 ' + esc(yo.nombre) + ' · ' + horaCorta(horaLectura) + '</div></div>' +
+    '<div class="card tipos">' + TIPOS.slice().sort((x, y) => (y[0] === sug) - (x[0] === sug)).map(([k, txt]) =>
+      '<button data-t="' + k + '" class="' + (k === sug ? 'sug' : '') + '">' + txt + '</button>').join('') + '</div>';
+  document.querySelectorAll('.tipos button').forEach(b => b.onclick = () => {
+    const l = leerPend();
+    l.push({ nombre: yo.nombre, pin: yo.pin, tipo: b.dataset.t, t: tag, dev: miMovil(), hm: horaLectura });
+    guardarPend(l); apuntarUltimo(b.dataset.t);
+    const txt = TIPOS.find(x => x[0] === b.dataset.t)[1];
+    tag = null;
+    $app.innerHTML = '<div class="card ok" style="background:#fff4e0;color:#111;border:2px solid #e85d0c"><h2>📥 ' + esc(txt) + ' guardada</h2>' +
+      '<div class="grande">' + horaCorta(horaLectura) + '</div><div>' + esc(yo.nombre) + '</div>' +
+      '<p style="font-size:.6rem">Guardado en el móvil. Se enviará solo cuando haya cobertura. Si no, al abrir la app para el siguiente fichaje.</p></div>';
+  });
 }
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -118,8 +187,9 @@ function pantallaEspera() {
   $app.innerHTML = '<div class="card" style="text-align:center"><div class="nfc">📲</div><h2>Acerca el móvil a la etiqueta de la máquina</h2>' +
     '<p class="muted">Para fichar tienes que estar junto a la máquina. La app se abre sola al acercar el móvil a la etiqueta.</p>' +
     '<p class="muted">iPhone: toca el aviso que aparece arriba. Android: el NFC tiene que estar activado.</p></div>' +
-    '<div class="card fila"><span>👷 <b>' + esc(yo.nombre) + '</b></span><button class="sec" style="width:auto;margin:0" id="salir">No soy yo</button></div>';
+    '<div id="pend"></div><div class="card fila"><span>👷 <b>' + esc(yo.nombre) + '</b></span><button class="sec" style="width:auto;margin:0" id="salir">No soy yo</button></div>';
   document.getElementById('salir').onclick = () => { guardarYo(null); yo = null; arrancar(); };
+  pintarPend(document.getElementById('pend'));
 }
 
 function pantallaError(texto) {
@@ -131,8 +201,9 @@ function pantallaError(texto) {
 async function pantallaFichar() {
   $app.innerHTML = '<div class="card"><p class="muted">Comprobando etiqueta…</p></div>';
   let r;
-  try { r = await api({ accion: 'lectura', t: tag, nombre: yo.nombre }); }
-  catch (e) { return pantallaError('Sin conexión con el servidor. Revisa los datos móviles.'); }
+  const horaLectura = Date.now();
+  try { r = await api({ accion: 'lectura', t: tag, nombre: yo.nombre }, 12000); }
+  catch (e) { return pantallaSinCobertura(horaLectura, ''); }
   if (!r.ok) return pantallaError(r.error);
 
   let quedan = r.ventanaSeg || 120;
@@ -152,14 +223,22 @@ async function pantallaFichar() {
       const res = await api({ accion: 'fichar', nombre: yo.nombre, pin: yo.pin, tipo: b.dataset.t, t: tag, dev: miMovil() });
       clearInterval(cuenta);
       if (!res.ok) return pantallaError(res.error);
+      apuntarUltimo(b.dataset.t);
       tag = null;
       $app.innerHTML = '<div class="card ok"><h2>✔ ' + esc(res.tipo) + '</h2><div class="grande">' + esc(res.hora) + '</div>' +
         '<div style="font-size:18px">' + esc(res.maquina) + '</div><div style="margin-top:8px">' + esc(yo.nombre) + '</div></div>';
-    } catch (e) { pantallaError('Sin conexión con el servidor. No se ha guardado el fichaje.'); }
+    } catch (e) {
+      const l = leerPend();
+      l.push({ nombre: yo.nombre, pin: yo.pin, tipo: b.dataset.t, t: tag, dev: miMovil(), hm: Date.now() });
+      guardarPend(l); apuntarUltimo(b.dataset.t); tag = null; clearInterval(cuenta);
+      $app.innerHTML = '<div class="card ok" style="background:#fff4e0;color:#111;border:2px solid #e85d0c"><h2>📥 Fichaje guardado</h2>' +
+        '<p style="font-size:.6rem">Se ha cortado la cobertura. Está guardado en el móvil y se enviará solo cuando vuelva.</p></div>';
+    }
   });
 }
 
 function arrancar() {
+  enviarPendientes();
   if (!yo) return pantallaLogin();
   if (tag) return pantallaFichar();
   pantallaEspera();
@@ -167,4 +246,4 @@ function arrancar() {
 arrancar();
 </script>
 </body>
-
+</html>
