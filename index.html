@@ -212,7 +212,8 @@ async function pantallaFichar() {
   if (!r.ok) return pantallaError(r.error);
 
   let quedan = r.ventanaSeg || 120;
-  $app.innerHTML = '<div class="card"><div class="muted">Máquina</div><div class="maq">' + esc(r.maquina || '—') + '</div>' +
+  $app.innerHTML = (r.aviso ? '<div class="card" style="background:#fff4cc;border:3px solid #e85d0c;font-weight:bold">⚠️ ' + esc(r.aviso) + '</div>' : '') +
+    '<div class="card"><div class="muted">Máquina</div><div class="maq">' + esc(r.maquina || '—') + '</div>' +
     '<div class="muted" style="margin-top:6px">👷 ' + esc(yo.nombre) + '</div>' +
     '<div class="muted" id="cuenta" style="margin-top:8px"></div></div>' +
     '<div class="card tipos">' + TIPOS.slice().sort((x, y) => (y[0] === r.sugerido) - (x[0] === r.sugerido)).map(([k, txt]) =>
