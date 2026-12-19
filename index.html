@@ -178,22 +178,37 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'
 async function pantallaLogin() {
   $app.innerHTML = '<div class="card"><h2>¿Quién eres?</h2><p class="muted">Solo la primera vez en este móvil.</p>' +
     '<label for="nom">Nombre</label><select id="nom"><option value="">Cargando…</option></select>' +
-    '<label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">' +
+    '<label for="pin" id="lpin">PIN</label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">' +
+    '<div id="bpin2" style="display:none"><label for="pin2">Repite el PIN</label><input id="pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
     '<button id="entrar">Entrar</button><p id="msg" class="muted"></p></div>';
+  let sinPin = [];
   try {
     const r = await api({ accion: 'trabajadores' });
+    sinPin = r.sinPin || [];
     document.getElementById('nom').innerHTML = '<option value="">Elige tu nombre</option>' +
       r.nombres.map(n => '<option>' + esc(n) + '</option>').join('');
+    const sel = document.getElementById('nom');
+    sel.onchange = () => {
+      const nuevo = sinPin.indexOf(sel.value) >= 0;
+      document.getElementById('lpin').textContent = nuevo ? 'Es tu primera vez: elige tu PIN (4 números)' : 'PIN';
+      document.getElementById('bpin2').style.display = nuevo ? '' : 'none';
+    };
   } catch (e) { document.getElementById('msg').textContent = 'Sin conexión con el servidor. Revisa los datos móviles.'; }
   document.getElementById('entrar').onclick = async () => {
     const nombre = document.getElementById('nom').value, pin = document.getElementById('pin').value.trim();
     const msg = document.getElementById('msg');
     if (!nombre || !pin) { msg.textContent = 'Elige tu nombre y escribe el PIN.'; return; }
+    if (sinPin.indexOf(nombre) >= 0 && pin !== document.getElementById('pin2').value.trim()) { msg.textContent = 'Los dos PIN no coinciden. Escríbelos otra vez.'; return; }
     msg.textContent = 'Comprobando…';
     try {
       const r = await api({ accion: 'login', nombre, pin, dev: miMovil() });
       if (!r.ok) { msg.textContent = r.error; return; }
-      yo = { nombre, pin }; guardarYo(yo); arrancar();
+      yo = { nombre, pin }; guardarYo(yo);
+      if (r.pinNuevo) {
+        $app.innerHTML = '<div class="card ok"><h2>✔ PIN guardado</h2><div style="font-size:.7rem">A partir de ahora tu PIN es el que acabas de elegir. Recuérdalo.</div></div>';
+        await new Promise(z => setTimeout(z, 3000));
+      }
+      arrancar();
     } catch (e) { msg.textContent = 'Sin conexión con el servidor.'; }
   };
 }
@@ -238,6 +253,7 @@ async function pantallaFichar() {
     try {
       const res = await api({ accion: 'fichar', nombre: yo.nombre, pin: yo.pin, tipo: b.dataset.t, t: tag, dev: miMovil() });
       clearInterval(cuenta);
+      if (!res.ok && /PIN no válido|no encontrado/.test(res.error)) { guardarYo(null); yo = null; return pantallaLogin(); }
       if (!res.ok) return pantallaError(res.error);
       apuntarUltimo(b.dataset.t);
       tag = null;
