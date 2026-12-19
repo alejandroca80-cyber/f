@@ -128,12 +128,16 @@ async function enviarPendientes() {
     while (l.length) {
       let r;
       try { r = await api(Object.assign({ accion: 'diferido' }, l[0]), 25000); } catch (e) { break; }
-      if (r.ok || r.final) { l.shift(); guardarPend(l); if (r.ok) enviados++; } else break;
+      if (r.ok || r.final) { l.shift(); guardarPend(l); if (r.ok && !r.duplicado) enviados++; } else break;
     }
   } finally { enviando = false; }
   if (enviados) aviso('✔ Enviados ' + enviados + ' fichaje' + (enviados > 1 ? 's' : '') + ' hechos sin cobertura');
   const p = document.getElementById('pend'); if (p) pintarPend(p);
+  if (!leerPend().length && /Guardado en el móvil|Fichaje guardado/.test($app.innerHTML)) {
+    $app.innerHTML = '<div class="card ok"><h2>✔ Enviado</h2><div style="font-size:.7rem">Ya hay cobertura: tu fichaje ha llegado a la oficina.</div></div>';
+  }
 }
+setInterval(() => { if (leerPend().length) enviarPendientes(); }, 15000);
 function pintarPend(el) {
   const n = leerPend().length;
   el.innerHTML = n ? '<div class="card" style="background:#fff4e0;border:2px solid #e85d0c"><b>' + n + ' fichaje' + (n > 1 ? 's' : '') +
