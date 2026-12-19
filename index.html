@@ -217,9 +217,30 @@ function pantallaEspera() {
   $app.innerHTML = '<div class="card" style="text-align:center"><div class="nfc">📲</div><h2>Acerca el móvil a la etiqueta de la máquina</h2>' +
     '<p class="muted">Para fichar tienes que estar junto a la máquina. La app se abre sola al acercar el móvil a la etiqueta.</p>' +
     '<p class="muted">iPhone: toca el aviso que aparece arriba. Android: el NFC tiene que estar activado.</p></div>' +
-    '<div id="pend"></div><div class="card fila"><span>👷 <b>' + esc(yo.nombre) + '</b></span><button class="sec" style="width:auto;margin:0" id="salir">No soy yo</button></div>';
+    '<div id="pend"></div><div class="card" style="text-align:center"><button class="sec" id="avisos">⏰ Poner avisos para fichar</button></div><div class="card fila"><span>👷 <b>' + esc(yo.nombre) + '</b></span><button class="sec" style="width:auto;margin:0" id="salir">No soy yo</button></div>';
   document.getElementById('salir').onclick = () => { guardarYo(null); yo = null; arrancar(); };
   pintarPend(document.getElementById('pend'));
+  document.getElementById('avisos').onclick = ponerAvisos;
+}
+
+/* Avisos en el calendario del móvil: entrada 07:55 y salida 16:55, de lunes a viernes */
+const AVISO_ENTRADA = '0755', AVISO_SALIDA = '1655';
+function ponerAvisos() {
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) { location.href = 'recordatorios.ics'; return; }
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  const f = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const fin = h => { let H = +h.slice(0, 2), M = +h.slice(2) + 5; if (M >= 60) { M -= 60; H++; } return String(H).padStart(2, '0') + String(M).padStart(2, '0'); };
+  const g = (txt, h) => 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(txt) +
+    '&dates=' + f + 'T' + h + '00/' + f + 'T' + fin(h) + '00&ctz=Europe/Madrid&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR') +
+    '&details=' + encodeURIComponent('Acerca el móvil al disco de la máquina para fichar.');
+  const hh = h => h.slice(0, 2) + ':' + h.slice(2);
+  $app.innerHTML = '<div class="card"><h2>⏰ Avisos para fichar</h2><p style="font-size:.6rem">Toca cada botón y luego pulsa <b>Guardar</b> en el calendario. Te avisará de lunes a viernes.</p>' +
+    '<a href="' + g('⏰ Fichar ENTRADA', AVISO_ENTRADA) + '" target="_blank"><button>Aviso de ENTRADA (' + hh(AVISO_ENTRADA) + ')</button></a>' +
+    '<a href="' + g('⏰ Fichar SALIDA', AVISO_SALIDA) + '" target="_blank"><button>Aviso de SALIDA (' + hh(AVISO_SALIDA) + ')</button></a>' +
+    '<p class="muted" style="font-size:.5rem">Si no usas Google Calendar: <a href="recordatorios.ics">descargar los dos avisos</a> y abrir el archivo con tu calendario.</p>' +
+    '<button class="sec" id="volver">Volver</button></div>';
+  document.getElementById('volver').onclick = arrancar;
 }
 
 function pantallaError(texto) {
