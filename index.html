@@ -110,6 +110,12 @@ function sugeridoLocal() {
     return { ENTRADA: 'SALIDA', PAUSA: 'VUELTA', VUELTA: 'SALIDA', SALIDA: 'ENTRADA' }[u.tipo] || 'ENTRADA';
   } catch (e) { return 'ENTRADA'; }
 }
+function permitidosLocal() {
+  const s = sugeridoLocal();
+  if (s === 'ENTRADA') return ['ENTRADA'];
+  if (s === 'VUELTA') return ['VUELTA', 'SALIDA'];
+  return ['SALIDA', 'PAUSA'];
+}
 function horaCorta(ms) { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 let enviando = false;
 async function enviarPendientes() {
@@ -149,7 +155,7 @@ function pantallaSinCobertura(horaLectura, maquina) {
     '<p class="muted">Ficha igual: se guarda en el móvil y se envía cuando vuelva la cobertura.</p>' +
     (maquina ? '<div class="muted">Máquina</div><div class="maq">' + esc(maquina) + '</div>' : '') +
     '<div class="muted">👷 ' + esc(yo.nombre) + ' · ' + horaCorta(horaLectura) + '</div></div>' +
-    '<div class="card tipos">' + TIPOS.slice().sort((x, y) => (y[0] === sug) - (x[0] === sug)).map(([k, txt]) =>
+    '<div class="card tipos">' + TIPOS.filter(x => permitidosLocal().indexOf(x[0]) >= 0).sort((x, y) => (y[0] === sug) - (x[0] === sug)).map(([k, txt]) =>
       '<button data-t="' + k + '" class="' + (k === sug ? 'sug' : '') + '">' + txt + '</button>').join('') + '</div>';
   document.querySelectorAll('.tipos button').forEach(b => b.onclick = () => {
     const l = leerPend();
@@ -216,7 +222,7 @@ async function pantallaFichar() {
     '<div class="card"><div class="muted">Máquina</div><div class="maq">' + esc(r.maquina || '—') + '</div>' +
     '<div class="muted" style="margin-top:6px">👷 ' + esc(yo.nombre) + '</div>' +
     '<div class="muted" id="cuenta" style="margin-top:8px"></div></div>' +
-    '<div class="card tipos">' + TIPOS.slice().sort((x, y) => (y[0] === r.sugerido) - (x[0] === r.sugerido)).map(([k, txt]) =>
+    '<div class="card tipos">' + TIPOS.filter(x => !r.permitidos || r.permitidos.indexOf(x[0]) >= 0).sort((x, y) => (y[0] === r.sugerido) - (x[0] === r.sugerido)).map(([k, txt]) =>
       '<button data-t="' + k + '" class="' + (k === r.sugerido ? 'sug' : '') + '">' + txt + '</button>').join('') + '</div>';
   const pintarCuenta = () => { const el = document.getElementById('cuenta'); if (el) el.textContent = '⏱ Tienes ' + quedan + ' s para fichar'; };
   pintarCuenta();
